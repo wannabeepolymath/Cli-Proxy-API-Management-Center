@@ -62,7 +62,7 @@ struct BarProvider: Decodable, Hashable, Identifiable {
 
 struct BarItem: Decodable, Hashable {
     let type: String
-    let leftPercent: Double
+    let leftPercents: [Double]
 }
 
 struct BarSnapshot: Decodable {

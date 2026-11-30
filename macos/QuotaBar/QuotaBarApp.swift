@@ -9,54 +9,9 @@ struct QuotaBarApp: App {
         MenuBarExtra {
             RootView().environmentObject(store)
         } label: {
-            BarLabel(items: store.snapshot?.bar ?? [])
+            BarIcon(animator: store.animator)
         }
         .menuBarExtraStyle(.window)
-    }
-}
-
-/// Provider logos with their average % left, e.g. [Claude] 98%  [Codex] 10%.
-/// The menu bar ignores font modifiers on Text, so the label is drawn as one
-/// template image (macOS tints it for light/dark menu bars, like other icons).
-struct BarLabel: View {
-    let items: [BarItem]
-
-    var body: some View {
-        Image(nsImage: Self.render(items))
-            .accessibilityLabel(items.isEmpty ? "Quotas" : items.map { "\($0.type) \(Int($0.leftPercent))%" }.joined(separator: ", "))
-    }
-
-    /// Logos are copied into the app's Resources by build.sh, named by provider type.
-    static func logo(_ type: String) -> NSImage? {
-        guard let url = Bundle.main.url(forResource: type, withExtension: "svg"),
-              let image = NSImage(contentsOf: url) else { return nil }
-        image.size = NSSize(width: 13, height: 13)  // SVGs declare 1em; set a real size
-        return image
-    }
-
-    @MainActor static func render(_ items: [BarItem]) -> NSImage {
-        let content = HStack(spacing: 7) {
-            if items.isEmpty {
-                // Nothing loaded yet this launch; still give the user something to click.
-                Text("Quota").font(.system(size: 11, weight: .medium))
-            }
-            ForEach(items, id: \.self) { item in
-                HStack(spacing: 3) {
-                    if let logo = logo(item.type) {
-                        Image(nsImage: logo).resizable().frame(width: 13, height: 13)
-                    } else {
-                        Text(item.type.prefix(1).uppercased()).font(.system(size: 10, weight: .bold))
-                    }
-                    Text("\(Int(item.leftPercent))%").font(.system(size: 10, weight: .medium)).monospacedDigit()
-                }
-            }
-        }
-        .foregroundStyle(.black)
-        let renderer = ImageRenderer(content: content)
-        renderer.scale = NSScreen.main?.backingScaleFactor ?? 2
-        let image = renderer.nsImage ?? NSImage()
-        image.isTemplate = true
-        return image
     }
 }
 
@@ -82,7 +37,11 @@ private let settledClaudeResults: Set<String> = ["reset", "already_used", "coold
 
 @MainActor
 final class Store: ObservableObject {
-    @Published var snapshot: BarSnapshot?
+    @Published var snapshot: BarSnapshot? {
+        didSet { animator.update(snapshot?.bar ?? []) }
+    }
+    /// Draws the menu bar label (and flips it); fed from every new snapshot.
+    let animator = BarAnimator()
     @Published var loading = false
     @Published var error: String?
     @Published var needsKey: Bool

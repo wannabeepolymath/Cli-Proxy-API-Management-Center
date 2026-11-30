@@ -2,7 +2,13 @@ import { describe, expect, test } from 'bun:test';
 import { maskEmailsInText } from '@/features/quota/emailMask';
 import type { QuotaFileEntry } from '@/features/quota/logic';
 import type { AuthFileItem } from '@/types';
-import { barItems, buildSnapshot, toAccount, type BarSnapshot } from '../scripts/quota-bar/model';
+import {
+  barItems,
+  buildSnapshot,
+  toAccount,
+  type BarAccount,
+  type BarSnapshot,
+} from '../scripts/quota-bar/model';
 import { skipEntries } from '../scripts/quota-bar/cli';
 
 const entry = (type: QuotaFileEntry['type'], name: string): QuotaFileEntry => ({
@@ -53,26 +59,33 @@ describe('quota bar model', () => {
     expect(codex?.total?.loaded).toBe(1);
     expect(codex?.total?.count).toBe(2);
     // 72% used → 28% left, from the one loaded credential.
-    expect(snapshot.bar).toEqual([{ type: 'codex', leftPercent: 28 }]);
+    // Only the loaded account is in the bar (the failed one has no number to show).
+    expect(snapshot.bar).toEqual([{ type: 'codex', leftPercents: [28] }]);
   });
 
-  test('barItems', () => {
-    const provider = (type: 'claude' | 'codex', leftSum: number, count: number) => ({
+  test('barItems lists each loaded account, in order, per provider with a total', () => {
+    const acct = (primaryLeft: number | null) =>
+      ({ status: primaryLeft === null ? 'error' : 'success', primaryLeft }) as BarAccount;
+    const provider = (type: 'claude' | 'codex' | 'devin', lefts: (number | null)[], total = true) => ({
       type,
       label: type,
-      total: { leftSum, of: count * 100, loaded: count, count },
+      total: total ? { leftSum: 0, of: lefts.length * 100, loaded: 1, count: lefts.length } : null,
       soonestReset: null,
-      accounts: [],
+      accounts: lefts.map(acct),
     });
     const snapshot: BarSnapshot = {
       ok: true,
       fetchedAt: 0,
       bar: [],
-      providers: [provider('claude', 163, 2), provider('codex', 192, 3)],
+      providers: [
+        provider('claude', [82, 81]),
+        provider('codex', [94, null, 26]),
+        provider('devin', [50], false), // no weekly total: not in the bar
+      ],
     };
     expect(barItems(snapshot)).toEqual([
-      { type: 'claude', leftPercent: 82 },
-      { type: 'codex', leftPercent: 64 },
+      { type: 'claude', leftPercents: [82, 81] },
+      { type: 'codex', leftPercents: [94, 26] },
     ]);
   });
 

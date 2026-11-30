@@ -65,12 +65,13 @@ export interface BarProvider {
 }
 export interface BarItem {
   type: QuotaProviderType;
-  leftPercent: number;
+  /** % left per loaded account, in list order; the menu bar flips through them. */
+  leftPercents: number[];
 }
 export interface BarSnapshot {
   ok: true;
   fetchedAt: number;
-  /** Menu bar items: provider logo + average % left (see barItems). */
+  /** Menu bar items: provider logo + each account's % left (see barItems). */
   bar: BarItem[];
   providers: BarProvider[];
 }
@@ -337,11 +338,13 @@ export function buildSnapshot(
   return snapshot;
 }
 
-/** Average % left per provider that has a weekly total (the app draws its logo). */
+/** Each loaded account's % left, per provider that has a weekly total (the app draws its logo). */
 export function barItems(snapshot: BarSnapshot): BarItem[] {
-  return snapshot.providers.flatMap((p) =>
-    p.total && p.total.loaded > 0
-      ? [{ type: p.type, leftPercent: Math.round(p.total.leftSum / p.total.loaded) }]
-      : []
-  );
+  return snapshot.providers.flatMap((p) => {
+    if (!p.total) return [];
+    const leftPercents = p.accounts.flatMap((a) =>
+      a.status === 'success' && a.primaryLeft !== null ? [a.primaryLeft] : []
+    );
+    return leftPercents.length > 0 ? [{ type: p.type, leftPercents }] : [];
+  });
 }
