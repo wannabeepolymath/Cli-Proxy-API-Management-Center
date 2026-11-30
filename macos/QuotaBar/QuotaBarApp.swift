@@ -69,7 +69,7 @@ final class Store: ObservableObject {
     @Published var snapshot: BarSnapshot?
     @Published var loading = false
     @Published var error: String?
-    @Published var needsKey = Keychain.read() == nil
+    @Published var needsKey: Bool
     @Published var route: Route = .list
     @Published var busy: Set<String> = []
     @Published var notice: [String: String] = [:]
@@ -79,7 +79,14 @@ final class Store: ObservableObject {
     @Published var unconfirmedOverage: [String: Bool] = [:]
     @Published var knownOverage: [String: Bool] = [:]
 
-    private var key: String { Keychain.read() ?? "" }
+    /// Read from the Keychain once per launch: every read can raise the
+    /// "allow access" prompt, so later fetches use this in-memory copy.
+    private var key: String
+
+    init() {
+        key = Keychain.read() ?? ""
+        needsKey = key.isEmpty
+    }
 
     /// Spending or writing while a snapshot is in flight would let the older
     /// snapshot overwrite the fresh result.
@@ -94,6 +101,7 @@ final class Store: ObservableObject {
 
     func saveKey(_ value: String) {
         Keychain.save(value)
+        key = value
         needsKey = false
         refreshAll()
     }
