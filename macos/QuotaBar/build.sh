@@ -16,7 +16,13 @@ enum Config {
 EOF
 
 rm -rf "$app"
-mkdir -p "$app/Contents/MacOS"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+# Menu bar logos, named by provider type. Only line-art logos: macOS draws menu bar
+# icons as silhouettes, so tile logos (codex.svg, kimi-*) become blank squares.
+# Kimi has no line-art logo and falls back to a "K".
+for pair in claude:claude codex:openai-light xai:grok; do
+  cp "$repo/src/assets/icons/${pair#*:}.svg" "$app/Contents/Resources/${pair%%:*}.svg"
+done
 cat > "$app/Contents/Info.plist" <<'EOF'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

@@ -59,9 +59,14 @@ struct BarProvider: Decodable, Hashable, Identifiable {
     var accounts: [BarAccount]
 }
 
+struct BarItem: Decodable, Hashable {
+    let type: String
+    let leftPercent: Double
+}
+
 struct BarSnapshot: Decodable {
     let fetchedAt: Double
-    let title: String
+    let bar: [BarItem]
     var providers: [BarProvider]
 }
 

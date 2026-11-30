@@ -61,11 +61,15 @@ export interface BarProvider {
   soonestReset: string | null;
   accounts: BarAccount[];
 }
+export interface BarItem {
+  type: QuotaProviderType;
+  leftPercent: number;
+}
 export interface BarSnapshot {
   ok: true;
   fetchedAt: number;
-  /** Menu bar text, e.g. "C 82% · X 64%" (see barTitle). */
-  title: string;
+  /** Menu bar items: provider logo + average % left (see barItems). */
+  bar: BarItem[];
   providers: BarProvider[];
 }
 export interface BarError {
@@ -88,14 +92,6 @@ const PROVIDER_LABELS: Record<QuotaProviderType, string> = {
   copilot: 'Copilot',
   plugin: 'Plugins',
 };
-// ponytail: Codex shares Claude's initial, so the bar uses fixed short codes.
-const BAR_CODES: Partial<Record<QuotaProviderType, string>> = {
-  claude: 'C',
-  codex: 'X',
-  xai: 'G',
-  kimi: 'K',
-};
-
 const clamp = (n: number) => Math.max(0, Math.min(100, n));
 const leftFromUsed = (used: number | null | undefined) =>
   typeof used === 'number' && Number.isFinite(used) ? clamp(100 - clamp(used)) : null;
@@ -332,18 +328,16 @@ export function buildSnapshot(
       accounts,
     });
   }
-  const snapshot: BarSnapshot = { ok: true, fetchedAt: now, title: '', providers };
-  snapshot.title = barTitle(snapshot);
+  const snapshot: BarSnapshot = { ok: true, fetchedAt: now, bar: [], providers };
+  snapshot.bar = barItems(snapshot);
   return snapshot;
 }
 
-/** Average % left per provider with a weekly total, e.g. "C 82% · X 64%". */
-export function barTitle(snapshot: BarSnapshot): string {
-  return snapshot.providers
-    .filter((p) => p.total && p.total.loaded > 0 && BAR_CODES[p.type])
-    .map((p) => {
-      const total = p.total!;
-      return `${BAR_CODES[p.type]} ${Math.round(total.leftSum / total.loaded)}%`;
-    })
-    .join(' · ');
+/** Average % left per provider that has a weekly total (the app draws its logo). */
+export function barItems(snapshot: BarSnapshot): BarItem[] {
+  return snapshot.providers.flatMap((p) =>
+    p.total && p.total.loaded > 0
+      ? [{ type: p.type, leftPercent: Math.round(p.total.leftSum / p.total.loaded) }]
+      : []
+  );
 }

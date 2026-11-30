@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { maskEmailsInText } from '@/features/quota/emailMask';
 import type { QuotaFileEntry } from '@/features/quota/logic';
 import type { AuthFileItem } from '@/types';
-import { barTitle, buildSnapshot, toAccount, type BarSnapshot } from '../scripts/quota-bar/model';
+import { barItems, buildSnapshot, toAccount, type BarSnapshot } from '../scripts/quota-bar/model';
 
 const entry = (type: QuotaFileEntry['type'], name: string): QuotaFileEntry => ({
   type,
@@ -52,10 +52,10 @@ describe('quota bar model', () => {
     expect(codex?.total?.loaded).toBe(1);
     expect(codex?.total?.count).toBe(2);
     // 72% used → 28% left, from the one loaded credential.
-    expect(snapshot.title).toBe('X 28%');
+    expect(snapshot.bar).toEqual([{ type: 'codex', leftPercent: 28 }]);
   });
 
-  test('barTitle', () => {
+  test('barItems', () => {
     const provider = (type: 'claude' | 'codex', leftSum: number, count: number) => ({
       type,
       label: type,
@@ -66,10 +66,13 @@ describe('quota bar model', () => {
     const snapshot: BarSnapshot = {
       ok: true,
       fetchedAt: 0,
-      title: '',
+      bar: [],
       providers: [provider('claude', 163, 2), provider('codex', 192, 3)],
     };
-    expect(barTitle(snapshot)).toBe('C 82% · X 64%');
+    expect(barItems(snapshot)).toEqual([
+      { type: 'claude', leftPercent: 82 },
+      { type: 'codex', leftPercent: 64 },
+    ]);
   });
 
   test('cli exits 0 with error envelope', async () => {

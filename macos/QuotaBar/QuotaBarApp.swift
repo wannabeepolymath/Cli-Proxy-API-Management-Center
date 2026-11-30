@@ -9,34 +9,50 @@ struct QuotaBarApp: App {
         MenuBarExtra {
             RootView().environmentObject(store)
         } label: {
-            BarLabel(title: store.snapshot?.title ?? "")
+            BarLabel(items: store.snapshot?.bar ?? [])
         }
         .menuBarExtraStyle(.window)
     }
 }
 
-/// Icon plus last-fetched totals in a smaller-than-default font. The menu bar
-/// ignores font modifiers on Text, so the label is drawn as a template image
-/// (template = macOS tints it for light/dark menu bars).
+/// Provider logos with their average % left, e.g. [Claude] 98%  [Codex] 10%.
+/// The menu bar ignores font modifiers on Text, so the label is drawn as one
+/// template image (macOS tints it for light/dark menu bars, like other icons).
 struct BarLabel: View {
-    let title: String
+    let items: [BarItem]
 
     var body: some View {
-        if title.isEmpty {
-            Image(systemName: "chart.bar.fill")
-        } else {
-            Image(nsImage: Self.render(title)).accessibilityLabel("Quotas \(title)")
-        }
+        Image(nsImage: Self.render(items))
+            .accessibilityLabel(items.isEmpty ? "Quotas" : items.map { "\($0.type) \(Int($0.leftPercent))%" }.joined(separator: ", "))
     }
 
-    @MainActor static func render(_ title: String) -> NSImage {
-        let renderer = ImageRenderer(content:
-            HStack(spacing: 3) {
-                Image(systemName: "chart.bar.fill").font(.system(size: 11))
-                Text(title).font(.system(size: 10, weight: .medium)).monospacedDigit()
+    /// Logos are copied into the app's Resources by build.sh, named by provider type.
+    static func logo(_ type: String) -> NSImage? {
+        guard let url = Bundle.main.url(forResource: type, withExtension: "svg"),
+              let image = NSImage(contentsOf: url) else { return nil }
+        image.size = NSSize(width: 13, height: 13)  // SVGs declare 1em; set a real size
+        return image
+    }
+
+    @MainActor static func render(_ items: [BarItem]) -> NSImage {
+        let content = HStack(spacing: 7) {
+            if items.isEmpty {
+                // Nothing loaded yet this launch; still give the user something to click.
+                Text("Quota").font(.system(size: 11, weight: .medium))
             }
-            .foregroundStyle(.black)
-        )
+            ForEach(items, id: \.self) { item in
+                HStack(spacing: 3) {
+                    if let logo = logo(item.type) {
+                        Image(nsImage: logo).resizable().frame(width: 13, height: 13)
+                    } else {
+                        Text(item.type.prefix(1).uppercased()).font(.system(size: 10, weight: .bold))
+                    }
+                    Text("\(Int(item.leftPercent))%").font(.system(size: 10, weight: .medium)).monospacedDigit()
+                }
+            }
+        }
+        .foregroundStyle(.black)
+        let renderer = ImageRenderer(content: content)
         renderer.scale = NSScreen.main?.backingScaleFactor ?? 2
         let image = renderer.nsImage ?? NSImage()
         image.isTemplate = true
