@@ -95,7 +95,7 @@ enum BridgeError: Error {
     var text: String {
         switch self {
         case .bunMissing(let paths): return "Bun not found. Looked in: \(paths.joined(separator: ", "))"
-        case .scriptMissing(let path): return "Quota script not found at \(path). Rebuild QuotaBar from the repo."
+        case .scriptMissing(let path): return "Quota script not found at \(path). Rebuild quotaMenu from the repo."
         case .timedOut: return "The quota script timed out after 90 seconds."
         case .remote(_, let message): return message
         case .badOutput(let detail): return "Unexpected output from the quota script: \(detail)"

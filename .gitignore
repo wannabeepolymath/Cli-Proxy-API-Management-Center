@@ -35,6 +35,6 @@ settings.local.json
 *.sln
 *.sw?
 
-# QuotaBar menu bar app build output
-macos/QuotaBar/QuotaBar.app/
+# quotaMenu menu bar app build output
+macos/QuotaBar/quotaMenu.app/
 macos/QuotaBar/Config.swift

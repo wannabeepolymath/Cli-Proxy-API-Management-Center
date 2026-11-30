@@ -5,7 +5,7 @@ import Security
 enum Keychain {
     private static let base: [String: Any] = [
         kSecClass as String: kSecClassGenericPassword,
-        kSecAttrService as String: "QuotaBar",
+        kSecAttrService as String: "QuotaBar",  // kept from the old name so the saved key still works
         kSecAttrAccount as String: "management-key",
     ]
 
