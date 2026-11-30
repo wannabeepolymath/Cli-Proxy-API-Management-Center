@@ -51,6 +51,8 @@ describe('quota bar model', () => {
     expect(codex?.accounts[0].error).toBe('401 token expired');
     expect(codex?.total?.loaded).toBe(1);
     expect(codex?.total?.count).toBe(2);
+    // 72% used → 28% left, from the one loaded credential.
+    expect(snapshot.title).toBe('X 28%');
   });
 
   test('barTitle', () => {
@@ -64,6 +66,7 @@ describe('quota bar model', () => {
     const snapshot: BarSnapshot = {
       ok: true,
       fetchedAt: 0,
+      title: '',
       providers: [provider('claude', 163, 2), provider('codex', 192, 3)],
     };
     expect(barTitle(snapshot)).toBe('C 82% · X 64%');

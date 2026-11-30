@@ -34,3 +34,7 @@ settings.local.json
 *.njsproj
 *.sln
 *.sw?
+
+# QuotaBar menu bar app build output
+macos/QuotaBar/QuotaBar.app/
+macos/QuotaBar/Config.swift

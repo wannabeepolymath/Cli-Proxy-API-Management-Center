@@ -64,6 +64,8 @@ export interface BarProvider {
 export interface BarSnapshot {
   ok: true;
   fetchedAt: number;
+  /** Menu bar text, e.g. "C 82% · X 64%" (see barTitle). */
+  title: string;
   providers: BarProvider[];
 }
 export interface BarError {
@@ -330,7 +332,9 @@ export function buildSnapshot(
       accounts,
     });
   }
-  return { ok: true, fetchedAt: now, providers };
+  const snapshot: BarSnapshot = { ok: true, fetchedAt: now, title: '', providers };
+  snapshot.title = barTitle(snapshot);
+  return snapshot;
 }
 
 export function barTitle(snapshot: BarSnapshot): string {
