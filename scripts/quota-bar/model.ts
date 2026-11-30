@@ -64,6 +64,8 @@ export interface BarProvider {
 export interface BarSnapshot {
   ok: true;
   fetchedAt: number;
+  /** Menu bar text, e.g. "C 82% · X 64%" (see barTitle). */
+  title: string;
   providers: BarProvider[];
 }
 export interface BarError {
@@ -86,6 +88,14 @@ const PROVIDER_LABELS: Record<QuotaProviderType, string> = {
   copilot: 'Copilot',
   plugin: 'Plugins',
 };
+// ponytail: Codex shares Claude's initial, so the bar uses fixed short codes.
+const BAR_CODES: Partial<Record<QuotaProviderType, string>> = {
+  claude: 'C',
+  codex: 'X',
+  xai: 'G',
+  kimi: 'K',
+};
+
 const clamp = (n: number) => Math.max(0, Math.min(100, n));
 const leftFromUsed = (used: number | null | undefined) =>
   typeof used === 'number' && Number.isFinite(used) ? clamp(100 - clamp(used)) : null;
@@ -322,5 +332,18 @@ export function buildSnapshot(
       accounts,
     });
   }
-  return { ok: true, fetchedAt: now, providers };
+  const snapshot: BarSnapshot = { ok: true, fetchedAt: now, title: '', providers };
+  snapshot.title = barTitle(snapshot);
+  return snapshot;
+}
+
+/** Average % left per provider with a weekly total, e.g. "C 82% · X 64%". */
+export function barTitle(snapshot: BarSnapshot): string {
+  return snapshot.providers
+    .filter((p) => p.total && p.total.loaded > 0 && BAR_CODES[p.type])
+    .map((p) => {
+      const total = p.total!;
+      return `${BAR_CODES[p.type]} ${Math.round(total.leftSum / total.loaded)}%`;
+    })
+    .join(' · ');
 }

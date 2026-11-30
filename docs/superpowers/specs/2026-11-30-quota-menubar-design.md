@@ -7,7 +7,7 @@ Private fork feature; never pushed upstream.
 
 ## Goals / non-goals / anti-goals
 - Goal: click the icon → fresh quota for every account, with reset times. The menu bar shows
-  only a small icon (user request; percentages live in the dropdown).
+  the icon plus last-fetched totals (e.g. `C 82% · X 64%`) in a small font.
 - Non-goal: launch at login, notifications, auto-refresh timers.
 - Anti-goal: anything running in the background. Nothing polls; quotas load **only when the
   icon is clicked**. No duplicate of the panel's per-provider parsing in Swift (it would drift

@@ -6,10 +6,41 @@ struct QuotaBarApp: App {
     @StateObject private var store = Store()
 
     var body: some Scene {
-        MenuBarExtra("Quotas", systemImage: "chart.bar.fill") {
+        MenuBarExtra {
             RootView().environmentObject(store)
+        } label: {
+            BarLabel(title: store.snapshot?.title ?? "")
         }
         .menuBarExtraStyle(.window)
+    }
+}
+
+/// Icon plus last-fetched totals in a smaller-than-default font. The menu bar
+/// ignores font modifiers on Text, so the label is drawn as a template image
+/// (template = macOS tints it for light/dark menu bars).
+struct BarLabel: View {
+    let title: String
+
+    var body: some View {
+        if title.isEmpty {
+            Image(systemName: "chart.bar.fill")
+        } else {
+            Image(nsImage: Self.render(title)).accessibilityLabel("Quotas \(title)")
+        }
+    }
+
+    @MainActor static func render(_ title: String) -> NSImage {
+        let renderer = ImageRenderer(content:
+            HStack(spacing: 3) {
+                Image(systemName: "chart.bar.fill").font(.system(size: 11))
+                Text(title).font(.system(size: 10, weight: .medium)).monospacedDigit()
+            }
+            .foregroundStyle(.black)
+        )
+        renderer.scale = NSScreen.main?.backingScaleFactor ?? 2
+        let image = renderer.nsImage ?? NSImage()
+        image.isTemplate = true
+        return image
     }
 }
 

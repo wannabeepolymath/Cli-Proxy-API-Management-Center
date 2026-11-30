@@ -61,6 +61,7 @@ struct BarProvider: Decodable, Hashable, Identifiable {
 
 struct BarSnapshot: Decodable {
     let fetchedAt: Double
+    let title: String
     var providers: [BarProvider]
 }
 
