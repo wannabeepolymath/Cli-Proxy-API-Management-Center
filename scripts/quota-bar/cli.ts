@@ -118,26 +118,24 @@ export async function listEntries(): Promise<QuotaFileEntry[]> {
   return classifyQuotaFiles(files ?? []);
 }
 
-export async function snapshot(t: TFunction): Promise<BarSnapshot> {
-  const entries = await listEntries();
-  const now = Date.now();
-  const states = new Map<string, unknown>();
-  const grants = new Map<string, BarAccount['claudeReset']>();
-  // Each Claude account reads its banked resets as soon as its own quota lands.
-  await Promise.all(
-    entries.map(async (entry) => {
-      const state = await loadState(entry, t);
-      states.set(entry.file.name, state);
-      if (entry.type === 'claude' && (state as { status?: string }).status === 'success') {
-        grants.set(entry.file.name, await claudeResetFor(entry.file, now));
-      }
-    })
+/** `--skip claude,xai` leaves providers out entirely (the app backs off after a 429). */
+export function skipEntries(entries: QuotaFileEntry[], argv: string[]): QuotaFileEntry[] {
+  const index = argv.indexOf('--skip');
+  const skip = new Set(index >= 0 ? (argv[index + 1] ?? '').split(',') : []);
+  return entries.filter((e) => !skip.has(e.type));
+}
+
+/**
+ * Quota for every credential. Banked Claude resets are NOT read here: they hit
+ * Anthropic's rate-limited usage endpoint again, so the app asks for them only
+ * when a Claude account page opens (`claude-grants`).
+ */
+export async function snapshot(t: TFunction, argv: string[] = []): Promise<BarSnapshot> {
+  const entries = skipEntries(await listEntries(), argv);
+  const states = new Map(
+    await Promise.all(entries.map(async (e) => [e.file.name, await loadState(e, t)] as const))
   );
-  const result = buildSnapshot(entries, states, now, t as unknown as Translate);
-  for (const account of result.providers.flatMap((p) => p.accounts)) {
-    account.claudeReset = grants.get(account.name) ?? null;
-  }
-  return result;
+  return buildSnapshot(entries, states, Date.now(), t as unknown as Translate);
 }
 
 export const defaultActionDeps = (t: TFunction): ActionDeps => ({
@@ -149,6 +147,7 @@ export const defaultActionDeps = (t: TFunction): ActionDeps => ({
     return toAccount(entry, CODEX_CONFIG.buildSuccessState(data), tr as unknown as Translate);
   },
   applyOverage: applyCodexCreditOverage,
+  claudeGrants: (entry) => claudeResetFor(entry.file, Date.now()),
   claude: {
     readStatus: readClaudeResetGrants,
     readOrganization: readClaudeOrganization,
@@ -164,7 +163,7 @@ export async function main(argv: string[]): Promise<unknown> {
   try {
     switch (argv[0]) {
       case 'snapshot':
-        return await snapshot(t);
+        return await snapshot(t, argv);
       default:
         return await runAction(argv, defaultActionDeps(t));
     }

@@ -94,6 +94,13 @@ final class Store: ObservableObject {
     /// Overage writes that may have reached ChatGPT; only the same value may follow.
     @Published var unconfirmedOverage: [String: Bool] = [:]
     @Published var knownOverage: [String: Bool] = [:]
+    /// After Anthropic answers 429, Claude is left out of refreshes until this time.
+    @Published var claudePausedUntil: Date?
+
+    /// Opening the dropdown reuses results younger than this; Refresh always fetches.
+    private let reuseWindow: TimeInterval = 10 * 60
+    private let claudeBackoff: TimeInterval = 15 * 60
+    var claudePaused: Bool { (claudePausedUntil ?? .distantPast) > Date() }
 
     /// Read from the Keychain once per launch: every read can raise the
     /// "allow access" prompt, so later fetches use this in-memory copy.
@@ -132,18 +139,24 @@ final class Store: ObservableObject {
         case .claudeReset(let name), .codexReset(let name), .overage(let name): route = .account(name)
         default: break
         }
-        refreshAll()
+        refreshAll(force: false)
     }
 
-    /// Loads every credential once. Called when the dropdown opens and on Refresh.
-    func refreshAll() {
+    /// Loads every credential once. Opening the dropdown (force: false) reuses a
+    /// result from the last 10 minutes; the Refresh button (force: true) always fetches.
+    func refreshAll(force: Bool = true) {
         // An action in flight would be overwritten by this (older) snapshot.
         guard !needsKey, !loading, busy.isEmpty else { return }
+        if !force, error == nil, let fetched = snapshot?.fetchedAt,
+           Date().timeIntervalSince1970 - fetched / 1000 < reuseWindow { return }
+        let skipClaude = claudePaused
         loading = true
         Task {
             defer { loading = false }
             do {
-                snapshot = try await Bridge.run(["snapshot"], key: key, as: BarSnapshot.self)
+                let fresh = try await Bridge.run(
+                    ["snapshot"] + (skipClaude ? ["--skip", "claude"] : []), key: key, as: BarSnapshot.self)
+                snapshot = mergeClaude(old: snapshot, new: fresh, skipped: skipClaude)
                 error = nil
             } catch let failure as BridgeError {
                 handle(failure)
@@ -153,9 +166,53 @@ final class Store: ObservableObject {
         }
     }
 
+    /// While Claude is paused (or just got a 429), keep the last good Claude data
+    /// instead of showing errors, and start/extend the pause on a fresh 429.
+    private func mergeClaude(old: BarSnapshot?, new: BarSnapshot, skipped: Bool) -> BarSnapshot {
+        let freshClaude = new.providers.first { $0.type == "claude" }
+        let limited = freshClaude?.accounts.contains { $0.errorStatus == 429 } ?? false
+        if limited { claudePausedUntil = Date().addingTimeInterval(claudeBackoff) }
+        guard skipped || limited, let old,
+              let oldClaude = old.providers.first(where: { $0.type == "claude" }) else { return new }
+        var merged = new
+        merged.providers.removeAll { $0.type == "claude" }
+        merged.providers.insert(oldClaude, at: 0)  // Claude is first in the panel's tab order
+        merged.bar.removeAll { $0.type == "claude" }
+        if let item = old.bar.first(where: { $0.type == "claude" }) { merged.bar.insert(item, at: 0) }
+        return merged
+    }
+
     func refresh(_ name: String) {
+        if claudePaused, account(name)?.0.type == "claude" {
+            notice[name] = pausedNotice
+            return
+        }
         perform(name, ["refresh", "--name", name]) { (envelope: AccountEnvelope) in
-            self.replace(envelope.account)
+            if envelope.account.errorStatus == 429 {
+                self.claudePausedUntil = Date().addingTimeInterval(self.claudeBackoff)
+                self.notice[name] = self.pausedNotice
+            } else {
+                self.replace(envelope.account)
+            }
+        }
+    }
+
+    var pausedNotice: String {
+        "Anthropic rate-limited the usage checks. Claude is paused until \(pausedTime); showing the last numbers."
+    }
+
+    var pausedTime: String {
+        (claudePausedUntil ?? Date()).formatted(date: .omitted, time: .shortened)
+    }
+
+    /// Banked Claude resets are read only when that account's page opens.
+    func loadGrantsIfNeeded(_ name: String) {
+        guard !claudePaused, let (provider, account) = account(name), provider.type == "claude",
+              account.ok, account.claudeReset == nil, !busy.contains(name) else { return }
+        perform(name, ["claude-grants", "--name", name]) { (envelope: GrantsEnvelope) in
+            guard var current = self.account(name)?.1 else { return }
+            current.claudeReset = envelope.claudeReset
+            self.replace(current)
         }
     }
 

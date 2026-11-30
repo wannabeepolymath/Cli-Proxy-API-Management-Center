@@ -45,6 +45,8 @@ export interface BarAccount {
   displayName: string;
   status: 'success' | 'error';
   error: string | null;
+  /** Upstream HTTP status of a failed load (429 = rate limited). */
+  errorStatus: number | null;
   plan: string | null;
   primaryLeft: number | null;
   windows: BarWindow[];
@@ -267,6 +269,7 @@ const MAPPERS: Record<QuotaProviderType, (state: never, t: Translate) => Mapped>
 interface StateLike {
   status?: string;
   error?: string;
+  errorStatus?: number;
   validation?: { url?: string };
 }
 
@@ -285,6 +288,7 @@ export function toAccount(
     displayName: maskEmailsInText(entry.file.name),
     status: ok ? 'success' : 'error',
     error: ok ? null : maskEmailsInText(s.error || 'Quota not loaded'),
+    errorStatus: !ok && typeof s.errorStatus === 'number' ? s.errorStatus : null,
     primaryLeft: round(mapped.windows.find((w) => w.leftPercent !== null)?.leftPercent ?? null),
     claudeReset: null,
     codexResetsAvailable: null,

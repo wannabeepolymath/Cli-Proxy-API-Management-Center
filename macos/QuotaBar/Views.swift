@@ -245,6 +245,10 @@ struct ProviderSection: View {
                 Button { store.route = .account(account.name) } label: { AccountRow(account: account) }
                     .buttonStyle(.plain)
             }
+            if provider.type == "claude" && store.claudePaused {
+                Text("Rate-limited by Anthropic · paused until \(store.pausedTime) · last numbers shown")
+                    .font(.system(size: 11)).foregroundStyle(.orange).padding(.top, 2)
+            }
             if let reset = provider.soonestReset {
                 Text("Next reset \(reset)").font(.system(size: 11)).foregroundStyle(.secondary).padding(.top, 2)
             }
@@ -347,6 +351,7 @@ struct AccountView: View {
                 }
 
                 Notice(text: store.notice[name])
+                    .onAppear { store.loadGrantsIfNeeded(name) }
                 Divider()
                 FlowActions(account: account, busy: busy)
             }

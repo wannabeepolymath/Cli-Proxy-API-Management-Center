@@ -48,6 +48,7 @@ const deps = (overrides: Partial<ActionDeps> = {}): ActionDeps => ({
     throw new Error('not used');
   },
   applyOverage: async () => ({ kind: 'busy' }),
+  claudeGrants: async () => ({ remaining: 2, grants: [] }),
   claude: {
     readStatus: async () => status,
     readOrganization: async () => ORG,
@@ -161,6 +162,11 @@ describe('quota bar actions', () => {
       result: 'cooldown_clear_failed',
       message: 'auth_files.cooldown_reset_failed',
     });
+  });
+
+  test('claude-grants returns only the banked-reset info', async () => {
+    const result = await runAction(['claude-grants', '--name', claudeEntry.file.name], deps());
+    expect(result).toEqual({ ok: true, claudeReset: { remaining: 2, grants: [] } });
   });
 
   test('unknown account name fails cleanly and masked', async () => {

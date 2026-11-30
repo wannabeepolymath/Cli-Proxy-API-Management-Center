@@ -34,6 +34,7 @@ export interface ActionDeps {
   loadAccount: (entry: QuotaFileEntry, t: TFunction) => Promise<BarAccount>;
   resetCodex: (entry: QuotaFileEntry, t: TFunction) => Promise<BarAccount>;
   applyOverage: (file: AuthFileItem, value: boolean) => Promise<CodexCreditOverageOutcome>;
+  claudeGrants: (entry: QuotaFileEntry) => Promise<BarAccount['claudeReset']>;
   claude: Pick<ResetOpsDeps, 'readStatus' | 'readOrganization' | 'claim' | 'resetCooldown'>;
 }
 
@@ -124,6 +125,9 @@ export async function runAction(argv: string[], deps: ActionDeps): Promise<unkno
   switch (command) {
     case 'refresh':
       return { ok: true, account: await deps.loadAccount(entry, deps.t) };
+    case 'claude-grants':
+      if (entry.type !== 'claude') return fail('Not a Claude credential');
+      return { ok: true, claudeReset: await deps.claudeGrants(entry) };
     case 'codex-reset':
       if (entry.type !== 'codex') return fail('Not a Codex credential');
       return { ok: true, account: await deps.resetCodex(entry, deps.t) };

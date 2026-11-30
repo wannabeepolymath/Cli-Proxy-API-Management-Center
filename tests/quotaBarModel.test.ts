@@ -3,6 +3,7 @@ import { maskEmailsInText } from '@/features/quota/emailMask';
 import type { QuotaFileEntry } from '@/features/quota/logic';
 import type { AuthFileItem } from '@/types';
 import { barItems, buildSnapshot, toAccount, type BarSnapshot } from '../scripts/quota-bar/model';
+import { skipEntries } from '../scripts/quota-bar/cli';
 
 const entry = (type: QuotaFileEntry['type'], name: string): QuotaFileEntry => ({
   type,
@@ -73,6 +74,23 @@ describe('quota bar model', () => {
       { type: 'claude', leftPercent: 82 },
       { type: 'codex', leftPercent: 64 },
     ]);
+  });
+
+  test('toAccount keeps the upstream error status (429 drives the app back-off)', () => {
+    const account = toAccount(entry('claude', 'claude-x@y.com.json'), {
+      status: 'error',
+      windows: [],
+      error: 'Rate limited',
+      errorStatus: 429,
+    });
+    expect(account.errorStatus).toBe(429);
+    expect(toAccount(entry('claude', 'c.json'), claudeOk(10)).errorStatus).toBeNull();
+  });
+
+  test('skipEntries drops skipped providers before anything is fetched', () => {
+    const entries = [entry('claude', 'a.json'), entry('codex', 'b.json'), entry('claude', 'c.json')];
+    expect(skipEntries(entries, ['--skip', 'claude']).map((e) => e.file.name)).toEqual(['b.json']);
+    expect(skipEntries(entries, [])).toHaveLength(3);
   });
 
   test('cli exits 0 with error envelope', async () => {

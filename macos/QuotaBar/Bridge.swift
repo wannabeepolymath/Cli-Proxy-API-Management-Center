@@ -31,11 +31,12 @@ struct BarAccount: Decodable, Hashable, Identifiable {
     let displayName: String
     let status: String
     let error: String?
+    let errorStatus: Int?
     let plan: String?
     let primaryLeft: Double?
     let windows: [BarWindow]
     let facts: [BarFact]
-    let claudeReset: BarClaudeReset?
+    var claudeReset: BarClaudeReset?
     let codexResetsAvailable: Int?
     let codexOverage: Bool
     let verificationUrl: String?
@@ -66,7 +67,7 @@ struct BarItem: Decodable, Hashable {
 
 struct BarSnapshot: Decodable {
     let fetchedAt: Double
-    let bar: [BarItem]
+    var bar: [BarItem]
     var providers: [BarProvider]
 }
 
@@ -77,6 +78,8 @@ struct Envelope: Decodable {
 }
 
 struct AccountEnvelope: Decodable { let account: BarAccount }
+
+struct GrantsEnvelope: Decodable { let claudeReset: BarClaudeReset? }
 
 struct ClaudeResetResult: Decodable {
     let result: String
