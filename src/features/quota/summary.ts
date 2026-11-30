@@ -49,7 +49,7 @@ export interface ProviderSummary {
   type: QuotaProviderType;
   credentialCount: number;
   primary: SummaryWindowAggregate;
-  /** Claude only: the plain 7-day limit, collapsed behind "Show". */
+  /** Claude only: the 7-day Fable limit, collapsed behind "Show". */
   secondary: SummaryWindowAggregate | null;
 }
 
@@ -130,10 +130,10 @@ interface SummarySpec {
 
 const PRIMARY_SPECS: Partial<Record<QuotaProviderType, SummarySpec>> = {
   claude: {
-    labelKey: 'claude_quota.seven_day_fable',
+    labelKey: 'claude_quota.seven_day',
     read: (state) => {
       const claude = state as ClaudeQuotaState | undefined;
-      return pickWindow(claude, claude?.windows, 'seven-day-fable');
+      return pickWindow(claude, claude?.windows, 'seven-day');
     },
   },
   codex: {
@@ -154,10 +154,10 @@ const PRIMARY_SPECS: Partial<Record<QuotaProviderType, SummarySpec>> = {
 };
 
 const CLAUDE_SECONDARY_SPEC: SummarySpec = {
-  labelKey: 'claude_quota.seven_day',
+  labelKey: 'claude_quota.seven_day_fable',
   read: (state) => {
     const claude = state as ClaudeQuotaState | undefined;
-    return pickWindow(claude, claude?.windows, 'seven-day');
+    return pickWindow(claude, claude?.windows, 'seven-day-fable');
   },
 };
 

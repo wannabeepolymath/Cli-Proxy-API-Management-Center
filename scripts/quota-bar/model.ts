@@ -310,8 +310,7 @@ export function buildSnapshot(
     const group = entries.filter((e) => e.type === type);
     if (group.length === 0) continue;
     const summary = summaries.find((s) => s.type === type);
-    // Claude: the plain weekly limit, not the Fable one the dashboard leads with.
-    const weekly = summary?.secondary ?? summary?.primary;
+    const weekly = summary?.primary;
     const accounts = group.map((e) => toAccount(e, states.get(e.file.name), t));
     // The list bar shows the same window as the provider total when there is one.
     weekly?.segments.forEach((left, i) => {

@@ -56,14 +56,14 @@ describe('buildProviderSummaries', () => {
 
     expect(summary.type).toBe('claude');
     expect(summary.credentialCount).toBe(3);
-    expect(summary.primary.labelKey).toBe('claude_quota.seven_day_fable');
-    expect(summary.primary.sumRemainingPercent).toBe(58 + 100 + 51);
+    expect(summary.primary.labelKey).toBe('claude_quota.seven_day');
+    expect(summary.primary.sumRemainingPercent).toBe(79 + 100 + 75);
     expect(summary.primary.totalPercent).toBe(300);
-    expect(summary.primary.segments).toEqual([58, 100, 51]);
+    expect(summary.primary.segments).toEqual([79, 100, 75]);
     expect(summary.primary.soonestResetAtMs).toBe(1000);
-    // Claude also aggregates the plain 7-day window as the secondary row.
-    expect(summary.secondary?.labelKey).toBe('claude_quota.seven_day');
-    expect(summary.secondary?.sumRemainingPercent).toBe(79 + 100 + 75);
+    // The 7-day Fable window is the collapsed secondary row.
+    expect(summary.secondary?.labelKey).toBe('claude_quota.seven_day_fable');
+    expect(summary.secondary?.sumRemainingPercent).toBe(58 + 100 + 51);
   });
 
   test('unloaded credentials keep the denominator but contribute null segments', () => {
