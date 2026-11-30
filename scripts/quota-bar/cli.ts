@@ -22,7 +22,13 @@ import { PLUGIN_CONFIG } from '@/features/quota/providers/plugin/data';
 import type { QuotaProviderData, QuotaProviderType } from '@/features/quota/providers/types';
 import { XAI_CONFIG } from '@/features/quota/providers/xai/data';
 import { authFilesApi } from '@/services/api/authFiles';
-import { readClaudeResetGrants } from '@/services/api/claudeResetGrants';
+import { applyCodexCreditOverage } from '@/features/quota/providers/codex/creditOverage';
+import {
+  claimClaudeResetGrant,
+  readClaudeOrganization,
+  readClaudeResetGrants,
+} from '@/services/api/claudeResetGrants';
+import { runAction, type ActionDeps } from './actions';
 import { apiClient } from '@/services/api/client';
 import type { AuthFileItem } from '@/types';
 import { normalizeAuthIndex } from '@/utils/authIndex';
@@ -132,6 +138,23 @@ export async function snapshot(t: TFunction): Promise<BarSnapshot> {
   return result;
 }
 
+export const defaultActionDeps = (t: TFunction): ActionDeps => ({
+  t,
+  findEntry: async (name) => (await listEntries()).find((e) => e.file.name === name) ?? null,
+  loadAccount,
+  resetCodex: async (entry, tr) => {
+    const data = await CODEX_CONFIG.resetQuota!(entry.file, tr);
+    return toAccount(entry, CODEX_CONFIG.buildSuccessState(data), tr as unknown as Translate);
+  },
+  applyOverage: applyCodexCreditOverage,
+  claude: {
+    readStatus: readClaudeResetGrants,
+    readOrganization: readClaudeOrganization,
+    claim: claimClaudeResetGrant,
+    resetCooldown: authFilesApi.resetCooldown,
+  },
+});
+
 export async function main(argv: string[]): Promise<unknown> {
   const { baseUrl, managementKey } = readEnv();
   apiClient.setConfig({ apiBase: baseUrl, managementKey });
@@ -141,7 +164,7 @@ export async function main(argv: string[]): Promise<unknown> {
       case 'snapshot':
         return await snapshot(t);
       default:
-        return { ok: false, kind: 'failed', message: `Unknown command: ${argv[0] ?? ''}` };
+        return await runAction(argv, defaultActionDeps(t));
     }
   } catch (err: unknown) {
     return toBarError(err, baseUrl);
