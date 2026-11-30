@@ -5,6 +5,7 @@ import type { AuthFileItem } from '@/types';
 import {
   barItems,
   buildSnapshot,
+  formatWhen,
   toAccount,
   type BarAccount,
   type BarSnapshot,
@@ -70,7 +71,6 @@ describe('quota bar model', () => {
       type,
       label: type,
       total: total ? { leftSum: 0, of: lefts.length * 100, loaded: 1, count: lefts.length } : null,
-      soonestReset: null,
       accounts: lefts.map(acct),
     });
     const snapshot: BarSnapshot = {
@@ -128,5 +128,12 @@ describe('quota bar model', () => {
       'https://accounts.google.com/x'
     );
     expect(toAccount(e, state('https://evil.example/x')).verificationUrl).toBeNull();
+  });
+
+  test('reset dates read as month then day, e.g. DEC03, 18:29', () => {
+    expect(formatWhen(new Date(2026, 11, 3, 18, 29).getTime())).toBe('DEC03, 18:29');
+    expect(formatWhen(new Date(2027, 0, 1, 7, 5).getTime())).toBe('JAN01, 07:05');
+    expect(formatWhen(null)).toBeNull();
+    expect(formatWhen('not a date')).toBeNull();
   });
 });

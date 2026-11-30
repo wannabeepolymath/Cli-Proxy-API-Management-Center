@@ -60,7 +60,6 @@ export interface BarProvider {
   type: QuotaProviderType;
   label: string;
   total: { leftSum: number; of: number; loaded: number; count: number } | null;
-  soonestReset: string | null;
   accounts: BarAccount[];
 }
 export interface BarItem {
@@ -100,17 +99,16 @@ const leftFromUsed = (used: number | null | undefined) =>
   typeof used === 'number' && Number.isFinite(used) ? clamp(100 - clamp(used)) : null;
 const round = (n: number | null) => (n === null ? null : Math.round(n));
 
+const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+const pad2 = (n: number) => String(n).padStart(2, '0');
+
+/** `DEC03, 18:29` in local time. */
 export const formatWhen = (value: number | string | null | undefined): string | null => {
   if (value === null || value === undefined || value === '') return null;
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return null;
-  return date.toLocaleString('en-GB', {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  const time = `${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
+  return `${MONTHS[date.getMonth()]}${pad2(date.getDate())}, ${time}`;
 };
 const money = (value: number | null | undefined, currency = 'USD', divisor = 1) => {
   if (typeof value !== 'number') return '--';
@@ -137,7 +135,7 @@ const mapClaude = (s: ClaudeQuotaState, t: Translate): Mapped => {
     windows: (s.windows ?? []).map((w) => ({
       label: w.label,
       leftPercent: leftFromUsed(w.usedPercent),
-      resetLabel: w.resetLabel || null,
+      resetLabel: formatWhen(w.resetAtMs) ?? (w.resetLabel || null),
     })),
     facts,
   };
@@ -154,7 +152,7 @@ const mapCodex = (s: CodexQuotaState, t: Translate): Mapped => {
     windows: (s.windows ?? []).map((w) => ({
       label: w.label,
       leftPercent: leftFromUsed(w.usedPercent),
-      resetLabel: w.resetLabel || null,
+      resetLabel: formatWhen(w.resetAtMs) ?? (w.resetLabel || null),
     })),
     facts,
     codexResetsAvailable: s.rateLimitResetCreditsAvailableCount ?? 0,
@@ -328,8 +326,6 @@ export function buildSnapshot(
             count: summary.credentialCount,
           }
         : null,
-      soonestReset:
-        summary?.primary.soonestResetLabel ?? formatWhen(summary?.primary.soonestResetAtMs),
       accounts,
     });
   }

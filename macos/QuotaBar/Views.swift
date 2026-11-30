@@ -249,9 +249,6 @@ struct ProviderSection: View {
                 Text("Rate-limited by Anthropic · paused until \(store.pausedTime) · last numbers shown")
                     .font(.system(size: 11)).foregroundStyle(.orange).padding(.top, 2)
             }
-            if let reset = provider.soonestReset {
-                Text("Next reset \(reset)").font(.system(size: 11)).foregroundStyle(.secondary).padding(.top, 2)
-            }
         }
         .padding(.horizontal, 14).padding(.bottom, 9)
     }

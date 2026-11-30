@@ -56,7 +56,6 @@ struct BarProvider: Decodable, Hashable, Identifiable {
     let type: String
     let label: String
     let total: BarTotal?
-    let soonestReset: String?
     var accounts: [BarAccount]
 }
 
