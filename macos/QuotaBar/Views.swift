@@ -463,7 +463,7 @@ struct ClaudeResetView: View {
             Group {
                 if let pending {
                     Text(pending.expired
-                        ? "The retry window has expired. Further claims are blocked until quotaMenu restarts. Check your Claude account before doing anything else."
+                        ? "The retry window has expired. Further claims are blocked until usageMenu restarts. Check your Claude account before doing anything else."
                         : "The last claim's outcome is unknown and a reset may already have been spent. You can retry the same claim (same request ID) within 10 minutes.")
                 } else {
                     Text("Uses one limited reset grant to clear this account's eligible Claude usage windows. Only confirm if you want to spend a reset.")
