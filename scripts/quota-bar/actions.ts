@@ -9,7 +9,7 @@
  */
 
 import type { TFunction } from 'i18next';
-import { maskEmailsInText } from '@/features/quota/emailMask';
+import { maskAccountName, maskEmailsInText } from '@/features/quota/emailMask';
 import type { QuotaFileEntry } from '@/features/quota/logic';
 import {
   createResetGrantOperations,
@@ -72,7 +72,7 @@ async function claudeReset(
     const message =
       code === 'cooldown_clear_failed'
         ? deps.t('auth_files.cooldown_reset_failed', {
-            name: maskEmailsInText(entry.file.name),
+            name: maskAccountName(entry.file.name),
             message: deps.t('common.unknown_error'),
           })
         : deps.t(`claude_reset.${code}`);

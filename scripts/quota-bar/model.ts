@@ -7,7 +7,7 @@
  */
 
 import { QUOTA_TAB_ORDER } from '@/features/quota/constants';
-import { maskEmailsInText } from '@/features/quota/emailMask';
+import { maskAccountName, maskEmailsInText } from '@/features/quota/emailMask';
 import type { QuotaFileEntry } from '@/features/quota/logic';
 import { codexCreditOverageKey } from '@/features/quota/providers/codex/creditOverage';
 import type { QuotaProviderType } from '@/features/quota/providers/types';
@@ -286,7 +286,7 @@ export function toAccount(
     : { plan: null, windows: [], facts: [] };
   return {
     name: entry.file.name,
-    displayName: maskEmailsInText(entry.file.name),
+    displayName: maskAccountName(entry.file.name),
     status: ok ? 'success' : 'error',
     error: ok ? null : maskEmailsInText(s.error || 'Quota not loaded'),
     errorStatus: !ok && typeof s.errorStatus === 'number' ? s.errorStatus : null,

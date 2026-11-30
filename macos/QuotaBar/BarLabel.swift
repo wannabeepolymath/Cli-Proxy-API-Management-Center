@@ -167,13 +167,14 @@ struct FlipNumber: View {
                 if progress > 0 { face(next, sin(angle)) }
             }
         }
-        .font(.system(size: 10, weight: .medium))
-        .monospacedDigit()
+        .font(.system(size: 10, weight: .medium).monospacedDigit())
         .frame(height: 18)
     }
 
     private func face(_ text: String, _ k: Double) -> some View {
+        // fixedSize: the number always draws in full; it may never truncate to "9…".
         Text(text)
+            .fixedSize()
             .frame(height: 13)
             .scaleEffect(x: 1, y: max(k, 0.001))
             .opacity(0.35 + 0.65 * k)  // the turning-away face dims, like shading on a cube

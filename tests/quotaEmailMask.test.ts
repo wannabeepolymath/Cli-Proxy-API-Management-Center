@@ -1,28 +1,40 @@
 import { describe, expect, test } from 'bun:test';
-import { maskEmailsInText } from '@/features/quota/emailMask';
+import { maskAccountName, maskEmailsInText } from '@/features/quota/emailMask';
 
-describe('maskEmailsInText', () => {
-  test('masks local part and first domain segment, keeps provider prefix and suffixes', () => {
-    expect(maskEmailsInText('claude-test@proud.gg.json')).toBe('claude-t•••@p•••.gg.json');
-    expect(maskEmailsInText('claude-theo@1somewhere.dev.json')).toBe('claude-t•••@1•••.dev.json');
-  });
-
-  test('keeps multi-token filename prefixes intact', () => {
-    expect(maskEmailsInText('codex-ae5d455f-theo@t3.gg-pro.json')).toBe(
-      'codex-ae5d455f-t•••@t•••.gg-pro.json'
+describe('maskAccountName', () => {
+  test('shows only the masked email of a credential filename', () => {
+    expect(maskAccountName('claude-alexander@proud.gg.json')).toBe('al...der@proud.gg');
+    expect(maskAccountName('claude-1a2b3c4d-jordan.smith@gmail.com.json')).toBe(
+      'jo...ith@gmail.com'
     );
   });
 
-  test('masks a bare email', () => {
-    expect(maskEmailsInText('user@example.com')).toBe('u•••@e•••.com');
+  test('drops the id prefix and the plan suffix', () => {
+    expect(maskAccountName('codex-0f9e8d7c-someone.long@example.sh-promax.json')).toBe(
+      'so...ong@example.sh'
+    );
+    expect(
+      maskAccountName('codex-abcdef01-int-someone@corp.com-self-serve-business-prolite.json')
+    ).toBe('in...one@corp.com');
   });
 
-  test('leaves text without an email untouched', () => {
-    expect(maskEmailsInText('vertex-service-account.json')).toBe('vertex-service-account.json');
+  test('short local parts keep only their first character', () => {
+    expect(maskAccountName('claude-theo@1somewhere.dev.json')).toBe('t...@1somewhere.dev');
+    expect(maskAccountName('user@example.com')).toBe('u...@example.com');
+  });
+
+  test('names without an email fall back to text masking', () => {
+    expect(maskAccountName('vertex-service-account.json')).toBe('vertex-service-account.json');
+    expect(maskAccountName('devin.json · person@corp.io')).toBe('devin.json · p...@corp.io');
+  });
+});
+
+describe('maskEmailsInText', () => {
+  test('masks every email inside free text and leaves the rest', () => {
+    expect(maskEmailsInText('Reset failed for claude-alexander@proud.gg.json: 429')).toBe(
+      'Reset failed for claude-al...der@proud.gg.json: 429'
+    );
+    expect(maskEmailsInText('no email here')).toBe('no email here');
     expect(maskEmailsInText('')).toBe('');
-  });
-
-  test('masks every email in a combined display label', () => {
-    expect(maskEmailsInText('devin.json · person@corp.io')).toBe('devin.json · p•••@c•••.io');
   });
 });

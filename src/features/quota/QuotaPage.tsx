@@ -30,7 +30,7 @@ import { QuotaHeader } from './components/QuotaHeader';
 import { QuotaCard } from './components/QuotaCard';
 import { QuotaSummaryCards } from './components/QuotaSummaryCards';
 import { QuotaTimeline } from './components/QuotaTimeline';
-import { maskEmailsInText } from './emailMask';
+import { maskAccountName } from './emailMask';
 import { buildProviderSummaries } from './summary';
 import {
   CARD_ENTRANCE_BUDGET_MS,
@@ -244,7 +244,7 @@ export function QuotaPage() {
    * else shows filenames. Both get the email mask unless the user opted out.
    */
   const displayNameFor = useCallback(
-    (name: string) => (showEmails ? name : maskEmailsInText(name)),
+    (name: string) => (showEmails ? name : maskAccountName(name)),
     [showEmails]
   );
 

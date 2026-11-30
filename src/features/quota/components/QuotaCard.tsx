@@ -17,7 +17,7 @@ import {
   isThemeSurfaceIconProvider,
 } from '@/features/authFiles/constants';
 import { bindQuotaClasses } from '../types';
-import { maskEmailsInText } from '../emailMask';
+import { maskAccountName } from '../emailMask';
 import { QUOTA_ADAPTERS, type QuotaCardState } from '../providers';
 import { isQuotaRefreshDisabled, type QuotaFileEntry } from '../logic';
 import { useClaudeResetGrants } from '../providers/claude/ClaudeResetGrants';
@@ -76,7 +76,7 @@ export function QuotaCard(props: QuotaCardProps) {
   const retainedClaudeUsage =
     entry.type === 'claude' && hasClaudeUsageData(quota as ClaudeQuotaState | undefined);
   const rawDisplayName = getQuotaDisplayName(file);
-  const displayName = maskEmails ? maskEmailsInText(rawDisplayName) : rawDisplayName;
+  const displayName = maskEmails ? maskAccountName(rawDisplayName) : rawDisplayName;
 
   // Capture the entrance delay only at mount, without a render-time ref read.
   const [mountEntranceDelayMs] = useState<number | null>(entranceDelayMs ?? null);

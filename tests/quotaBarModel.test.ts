@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { maskEmailsInText } from '@/features/quota/emailMask';
+import { maskAccountName } from '@/features/quota/emailMask';
 import type { QuotaFileEntry } from '@/features/quota/logic';
 import type { AuthFileItem } from '@/types';
 import {
@@ -33,7 +33,7 @@ describe('quota bar model', () => {
       leftPercent: 58,
       resetLabel: '17:40',
     });
-    expect(account.displayName).toBe(maskEmailsInText(name));
+    expect(account.displayName).toBe(maskAccountName(name));
     expect(account.displayName).not.toContain('claude-test@proud');
   });
 
