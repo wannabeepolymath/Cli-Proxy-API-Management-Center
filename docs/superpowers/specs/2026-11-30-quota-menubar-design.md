@@ -6,9 +6,9 @@ subscription (all Claude / Codex / xAI / Kimi credentials) without opening the p
 Private fork feature; never pushed upstream.
 
 ## Goals / non-goals / anti-goals
-- Goal: click the icon → fresh quota for every account, with reset times. The bar title shows
-  the last-fetched totals (e.g. `C 82% · X 64%`).
-- Non-goal: launch at login, notifications, auto-refresh timers, quota resets from the menu.
+- Goal: click the icon → fresh quota for every account, with reset times. The menu bar shows
+  only a small icon (user request; percentages live in the dropdown).
+- Non-goal: launch at login, notifications, auto-refresh timers.
 - Anti-goal: anything running in the background. Nothing polls; quotas load **only when the
   icon is clicked**. No duplicate of the panel's per-provider parsing in Swift (it would drift
   from upstream).

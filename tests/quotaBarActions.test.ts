@@ -6,6 +6,7 @@ import {
   type AnthropicResetGrantStatus,
 } from '@/services/api/claudeResetGrants';
 import type { AuthFileItem } from '@/types';
+import { CodexCreditOverageError } from '@/features/quota/providers/codex/creditOverage';
 import { runAction, type ActionDeps } from '../scripts/quota-bar/actions';
 
 const ORG = '11111111-2222-3333-4444-555555555555';
@@ -110,23 +111,64 @@ describe('quota bar actions', () => {
     expect(result).toMatchObject({ ok: true, result: 'blocked' });
   });
 
-  test('overage unconfirmed reported', async () => {
+  test('overage ambiguous failure is reported as unconfirmed', async () => {
     const codexEntry: QuotaFileEntry = {
       type: 'codex',
       file: { name: 'codex-a@b.com.json', type: 'codex' } as AuthFileItem,
     };
     const result = await runAction(
       ['codex-overage', '--name', codexEntry.file.name, '--value', 'true'],
-      deps({ findEntry: async () => codexEntry, applyOverage: async () => ({ kind: 'unconfirmed' }) })
+      deps({
+        findEntry: async () => codexEntry,
+        // What a fresh process really gets for a write that may have reached ChatGPT.
+        applyOverage: async () => ({
+          kind: 'failed',
+          error: new CodexCreditOverageError('unconfirmed'),
+        }),
+      })
     );
     expect(result).toMatchObject({ ok: true, outcome: 'unconfirmed' });
   });
 
-  test('unknown account name fails cleanly', async () => {
+  test('overage definite failure stays failed', async () => {
     const result = await runAction(
-      ['refresh', '--name', 'nope.json'],
+      ['codex-overage', '--name', 'codex-a@b.com.json', '--value', 'false'],
+      deps({
+        findEntry: async () => ({
+          type: 'codex',
+          file: { name: 'codex-a@b.com.json', type: 'codex' } as AuthFileItem,
+        }),
+        applyOverage: async () => ({ kind: 'failed', error: new CodexCreditOverageError('forbidden') }),
+      })
+    );
+    expect(result).toMatchObject({ ok: true, outcome: 'failed' });
+  });
+
+  test('cooldown clear failure after a spent reset has a real message', async () => {
+    const result = await runAction(
+      ['claude-reset', '--name', claudeEntry.file.name, '--grant', 'g1', '--request-id', 'r1'],
+      deps({
+        claude: {
+          ...deps().claude,
+          resetCooldown: async () => {
+            throw new Error('boom');
+          },
+        },
+      })
+    );
+    expect(result).toMatchObject({
+      ok: true,
+      result: 'cooldown_clear_failed',
+      message: 'auth_files.cooldown_reset_failed',
+    });
+  });
+
+  test('unknown account name fails cleanly and masked', async () => {
+    const result = await runAction(
+      ['refresh', '--name', 'someone@example.com.json'],
       deps({ findEntry: async () => null })
     );
     expect(result).toMatchObject({ ok: false, kind: 'failed' });
+    expect(JSON.stringify(result)).not.toContain('someone@example.com');
   });
 });

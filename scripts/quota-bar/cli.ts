@@ -9,6 +9,7 @@
 
 import { createTranslator, readEnv } from './env';
 import type { TFunction } from 'i18next';
+import { maskEmailsInText } from '@/features/quota/emailMask';
 import { classifyQuotaFiles, type QuotaFileEntry } from '@/features/quota/logic';
 import { ANTIGRAVITY_CONFIG } from '@/features/quota/providers/antigravity/data';
 import { CLAUDE_CONFIG } from '@/features/quota/providers/claude/data';
@@ -64,7 +65,7 @@ export function toBarError(err: unknown, baseUrl: string): BarError {
   if (status === undefined && /network|ECONNREFUSED|connect|fetch failed|timeout/i.test(message)) {
     return { ok: false, kind: 'unreachable', message: `Can't reach proxy at ${baseUrl}` };
   }
-  return { ok: false, kind: 'failed', message };
+  return { ok: false, kind: 'failed', message: maskEmailsInText(message) };
 }
 
 export async function loadState(entry: QuotaFileEntry, t: TFunction): Promise<unknown> {
@@ -120,21 +121,22 @@ export async function listEntries(): Promise<QuotaFileEntry[]> {
 export async function snapshot(t: TFunction): Promise<BarSnapshot> {
   const entries = await listEntries();
   const now = Date.now();
-  const states = new Map(
-    await Promise.all(entries.map(async (e) => [e.file.name, await loadState(e, t)] as const))
-  );
-  const result = buildSnapshot(entries, states, now, t as unknown as Translate);
-  const files = new Map(entries.map((e) => [e.file.name, e.file]));
-  const claudeOk = result.providers
-    .filter((p) => p.type === 'claude')
-    .flatMap((p) => p.accounts)
-    .filter((a) => a.status === 'success');
+  const states = new Map<string, unknown>();
+  const grants = new Map<string, BarAccount['claudeReset']>();
+  // Each Claude account reads its banked resets as soon as its own quota lands.
   await Promise.all(
-    claudeOk.map(async (account) => {
-      const file = files.get(account.name);
-      if (file) account.claudeReset = await claudeResetFor(file, now);
+    entries.map(async (entry) => {
+      const state = await loadState(entry, t);
+      states.set(entry.file.name, state);
+      if (entry.type === 'claude' && (state as { status?: string }).status === 'success') {
+        grants.set(entry.file.name, await claudeResetFor(entry.file, now));
+      }
     })
   );
+  const result = buildSnapshot(entries, states, now, t as unknown as Translate);
+  for (const account of result.providers.flatMap((p) => p.accounts)) {
+    account.claudeReset = grants.get(account.name) ?? null;
+  }
   return result;
 }
 

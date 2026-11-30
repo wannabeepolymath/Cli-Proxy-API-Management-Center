@@ -110,6 +110,28 @@ struct Notice: View {
     }
 }
 
+/// A ScrollView inside a menu bar window collapses to zero height; this one
+/// measures its content and grows up to `maxHeight`, scrolling only past that.
+struct CappedScroll<Content: View>: View {
+    let maxHeight: CGFloat
+    @ViewBuilder let content: Content
+    @State private var height: CGFloat = 0
+
+    var body: some View {
+        ScrollView {
+            content.background(
+                GeometryReader { geo in Color.clear.preference(key: HeightKey.self, value: geo.size.height) })
+        }
+        .frame(height: min(height, maxHeight))
+        .onPreferenceChange(HeightKey.self) { height = $0 }
+    }
+}
+
+private struct HeightKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
 // MARK: - Root
 
 struct RootView: View {
@@ -130,10 +152,10 @@ struct RootView: View {
             }
         }
         .frame(width: 330)
-        .onAppear { store.refreshAll() }
+        .onAppear { store.menuOpened() }
         // MenuBarExtra keeps the view alive between opens; reload each time it opens.
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in
-            store.refreshAll()
+            store.menuOpened()
         }
         .background(
             // No Quit button: ⌘Q quits while the dropdown is focused.
@@ -168,13 +190,13 @@ struct ListView: View {
             }
 
             if let snapshot = store.snapshot {
-                ScrollView {
+                CappedScroll(maxHeight: 520) {
                     VStack(spacing: 0) {
                         ForEach(snapshot.providers) { ProviderSection(provider: $0) }
                     }
                 }
-                .frame(maxHeight: 520)
-                .opacity(store.loading ? 0.55 : 1)
+                // Dimmed while reloading, and when the last reload failed (data is old).
+                .opacity(store.loading || store.error != nil ? 0.55 : 1)
             } else if !store.loading && store.error == nil {
                 Text("No credentials found.").font(.system(size: 12)).foregroundStyle(.secondary).padding(14)
             }
@@ -283,7 +305,7 @@ struct AccountView: View {
                 }
                 .padding(.horizontal, 14).padding(.bottom, 10)
 
-                ScrollView {
+                CappedScroll(maxHeight: 440) {
                     VStack(spacing: 0) {
                         if !account.ok {
                             Divider()
@@ -317,13 +339,12 @@ struct AccountView: View {
                                 Spacer()
                                 Text(overageState(account.name))
                                 Button("Configure") { store.route = .overage(name) }
-                                    .buttonStyle(.link).disabled(busy)
+                                    .buttonStyle(.link).disabled(busy || store.actionsLocked)
                             }
                             .font(.system(size: 12)).padding(.horizontal, 14).padding(.vertical, 7)
                         }
                     }
                 }
-                .frame(maxHeight: 440)
 
                 Notice(text: store.notice[name])
                 Divider()
@@ -351,17 +372,18 @@ struct FlowActions: View {
 
     var body: some View {
         HStack(spacing: 6) {
+            let locked = busy || store.actionsLocked
             if let reset = account.claudeReset, account.ok {
                 let pending = store.pendingClaims[account.name]
                 let canClaim = pending.map { !$0.expired } ?? reset.grants.contains { $0.usable }
-                Pill(title: pending == nil ? "↺ Reset limits" : "↺ Retry the same claim", warn: true) {
+                Pill(title: pending == nil || busy ? "↺ Reset limits" : "↺ Retry the same claim", warn: true) {
                     store.route = .claudeReset(account.name)
                 }
-                .disabled(busy || !canClaim)
+                .disabled(locked || !canClaim)
             }
             if let n = account.codexResetsAvailable, n > 0, account.ok {
                 Pill(title: "↺ Reset quota", warn: true) { store.route = .codexReset(account.name) }
-                    .disabled(busy)
+                    .disabled(locked)
             }
             if let link = account.verificationUrl, let url = URL(string: link) {
                 Pill(title: "Open verification link", prominent: true) { NSWorkspace.shared.open(url) }
@@ -460,7 +482,7 @@ struct ClaudeResetView: View {
                 Pill(title: pending == nil ? "Reset limits" : "Retry the same claim", prominent: true) {
                     if let id = choice(grants, pending) { store.claimClaudeReset(name, grantId: id) }
                 }
-                .disabled(choice(grants, pending) == nil || pending?.expired == true)
+                .disabled(choice(grants, pending) == nil || pending?.expired == true || store.actionsLocked)
             }
         }
         .padding(.horizontal, 14).padding(.bottom, 12)
@@ -487,7 +509,8 @@ struct CodexResetView: View {
             HStack {
                 Spacer()
                 Pill(title: "Cancel") { store.route = .account(name) }
-                Pill(title: "Reset quota", prominent: true) { store.resetCodex(name) }.disabled(left <= 0)
+                Pill(title: "Reset quota", prominent: true) { store.resetCodex(name) }
+                    .disabled(left <= 0 || store.actionsLocked)
             }
         }
         .padding(.horizontal, 14).padding(.bottom, 12)
@@ -518,7 +541,7 @@ struct OverageView: View {
                 Pill(title: "Save", prominent: true) {
                     if let current { store.setOverage(name, allow: current) }
                 }
-                .disabled(current == nil)
+                .disabled(current == nil || store.actionsLocked)
             }
         }
         .padding(.horizontal, 14).padding(.bottom, 12)

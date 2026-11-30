@@ -9,6 +9,7 @@
  */
 
 import type { TFunction } from 'i18next';
+import { maskEmailsInText } from '@/features/quota/emailMask';
 import type { QuotaFileEntry } from '@/features/quota/logic';
 import {
   createResetGrantOperations,
@@ -36,7 +37,11 @@ export interface ActionDeps {
   claude: Pick<ResetOpsDeps, 'readStatus' | 'readOrganization' | 'claim' | 'resetCooldown'>;
 }
 
-const fail = (message: string): BarError => ({ ok: false, kind: 'failed', message });
+const fail = (message: string): BarError => ({
+  ok: false,
+  kind: 'failed',
+  message: maskEmailsInText(message),
+});
 
 const flag = (argv: string[], name: string): string | undefined => {
   const index = argv.indexOf(`--${name}`);
@@ -62,7 +67,15 @@ async function claudeReset(
   });
   try {
     const { code } = await operations.run(entry.file.name, authIndex, grantId);
-    return { ok: true, result: code, requestId, message: deps.t(`claude_reset.${code}`) };
+    // The reset was spent; only clearing the proxy's cooldown failed (same wording as the panel).
+    const message =
+      code === 'cooldown_clear_failed'
+        ? deps.t('auth_files.cooldown_reset_failed', {
+            name: maskEmailsInText(entry.file.name),
+            message: deps.t('common.unknown_error'),
+          })
+        : deps.t(`claude_reset.${code}`);
+    return { ok: true, result: code, requestId, message };
   } catch (err: unknown) {
     if (err instanceof AnthropicResetGrantUnknownOutcome) {
       return { ok: true, result: 'unknown', requestId, message: deps.t('claude_reset.unknown') };
@@ -82,6 +95,15 @@ async function claudeReset(
 async function codexOverage(entry: QuotaFileEntry, raw: string | undefined, deps: ActionDeps) {
   if (raw !== 'true' && raw !== 'false') return fail('--value must be true or false');
   const outcome = await deps.applyOverage(entry.file, raw === 'true');
+  // A fresh process has no earlier write to pin against, so an ambiguous write
+  // (may have reached ChatGPT) arrives as failed/unconfirmed. The app pins it.
+  if (outcome.kind === 'failed' && outcome.error.code === 'unconfirmed') {
+    return {
+      ok: true,
+      outcome: 'unconfirmed',
+      message: describeCodexCreditOverageError(deps.t, outcome.error),
+    };
+  }
   if (outcome.kind === 'failed') {
     return {
       ok: true,

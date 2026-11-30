@@ -6,13 +6,8 @@ struct QuotaBarApp: App {
     @StateObject private var store = Store()
 
     var body: some Scene {
-        MenuBarExtra {
+        MenuBarExtra("Quotas", systemImage: "chart.bar.fill") {
             RootView().environmentObject(store)
-        } label: {
-            HStack(spacing: 4) {
-                Image(systemName: "chart.bar.fill")
-                if !store.title.isEmpty { Text(store.title).monospacedDigit() }
-            }
         }
         .menuBarExtraStyle(.window)
     }
@@ -26,7 +21,8 @@ enum Route: Equatable {
     case overage(String)
 }
 
-/// Claude claim whose outcome is unknown; retried only with the same request ID.
+/// Claude claim that may have reached Anthropic; retried only with the same request ID.
+/// Recorded before the CLI is spawned, so a crash or timeout can't lose it.
 struct PendingClaim {
     let grantId: String
     let requestId: String
@@ -34,10 +30,12 @@ struct PendingClaim {
     var expired: Bool { Date().timeIntervalSince(createdAt) >= 10 * 60 }
 }
 
+/// Claude results that prove the claim settled (the panel clears its journal on these).
+private let settledClaudeResults: Set<String> = ["reset", "already_used", "cooldown_clear_failed"]
+
 @MainActor
 final class Store: ObservableObject {
     @Published var snapshot: BarSnapshot?
-    @Published var title = ""
     @Published var loading = false
     @Published var error: String?
     @Published var needsKey = Keychain.read() == nil
@@ -46,10 +44,15 @@ final class Store: ObservableObject {
     @Published var notice: [String: String] = [:]
     // Session-only safety state (the panel keeps the same in tab memory).
     @Published var pendingClaims: [String: PendingClaim] = [:]
+    /// Overage writes that may have reached ChatGPT; only the same value may follow.
     @Published var unconfirmedOverage: [String: Bool] = [:]
     @Published var knownOverage: [String: Bool] = [:]
 
     private var key: String { Keychain.read() ?? "" }
+
+    /// Spending or writing while a snapshot is in flight would let the older
+    /// snapshot overwrite the fresh result.
+    var actionsLocked: Bool { loading }
 
     func account(_ name: String) -> (BarProvider, BarAccount)? {
         for provider in snapshot?.providers ?? [] {
@@ -68,16 +71,24 @@ final class Store: ObservableObject {
         if let url = URL(string: "\(Config.baseURL)/management.html") { NSWorkspace.shared.open(url) }
     }
 
+    /// The dropdown opened: never land on a confirm page left over from last time.
+    func menuOpened() {
+        switch route {
+        case .claudeReset(let name), .codexReset(let name), .overage(let name): route = .account(name)
+        default: break
+        }
+        refreshAll()
+    }
+
     /// Loads every credential once. Called when the dropdown opens and on Refresh.
     func refreshAll() {
-        guard !needsKey, !loading else { return }
+        // An action in flight would be overwritten by this (older) snapshot.
+        guard !needsKey, !loading, busy.isEmpty else { return }
         loading = true
         Task {
             defer { loading = false }
             do {
-                let result = try await Bridge.run(["snapshot"], key: key, as: BarSnapshot.self)
-                snapshot = result
-                title = result.title
+                snapshot = try await Bridge.run(["snapshot"], key: key, as: BarSnapshot.self)
                 error = nil
             } catch let failure as BridgeError {
                 handle(failure)
@@ -94,6 +105,7 @@ final class Store: ObservableObject {
     }
 
     func resetCodex(_ name: String) {
+        guard !actionsLocked else { return }
         route = .account(name)
         perform(name, ["codex-reset", "--name", name]) { (envelope: AccountEnvelope) in
             self.replace(envelope.account)
@@ -102,50 +114,64 @@ final class Store: ObservableObject {
     }
 
     func setOverage(_ name: String, allow: Bool) {
+        if actionsLocked { return }
+        if let pinned = unconfirmedOverage[name], pinned != allow { return }
         route = .account(name)
+        let hadPin = unconfirmedOverage[name] != nil
+        // Pin before sending: if the CLI dies mid-write, the write may still land.
+        unconfirmedOverage[name] = allow
+        // A crashed or timed-out CLI never reaches `done`, so the pin stays: the write may still land.
         perform(name, ["codex-overage", "--name", name, "--value", allow ? "true" : "false"]) { (r: OverageResult) in
             switch r.outcome {
             case "applied":
-                self.unconfirmedOverage[name] = nil
+                // A clean first write settles; after an earlier ambiguous one the pin stays
+                // for the session, because that earlier request may still arrive later.
+                if !hadPin { self.unconfirmedOverage[name] = nil }
                 self.knownOverage[name] = r.value ?? allow
                 self.notice[name] = allow ? "Credits after the limit are now allowed." : "Credits after the limit are now not allowed."
             case "unconfirmed":
-                self.unconfirmedOverage[name] = allow
-                self.notice[name] = "The change could not be confirmed. Only the same choice can be retried for now."
-            case "busy":
-                self.notice[name] = "This account is already being updated. Try again in a moment."
+                self.notice[name] = r.message ?? "The change could not be confirmed. Only the same choice can be retried for now."
             default:
+                // failed (rejected before reaching ChatGPT) or busy: nothing was written.
+                if !hadPin { self.unconfirmedOverage[name] = nil }
                 self.notice[name] = r.message ?? "Could not update the setting. Try again later."
             }
         }
     }
 
     func claimClaudeReset(_ name: String, grantId: String) {
-        let pending = pendingClaims[name]
-        if let pending, pending.expired || pending.grantId != grantId { return }
+        if actionsLocked { return }
+        let existing = pendingClaims[name]
+        if let existing, existing.expired || existing.grantId != grantId { return }
         route = .account(name)
-        var args = ["claude-reset", "--name", name, "--grant", grantId]
-        if let pending { args += ["--request-id", pending.requestId] }
+        // UUIDs match Anthropic's request-id rule; generated here so a lost CLI can't lose it.
+        let claim = existing ?? PendingClaim(grantId: grantId, requestId: UUID().uuidString, createdAt: Date())
+        pendingClaims[name] = claim
+        let args = ["claude-reset", "--name", name, "--grant", grantId, "--request-id", claim.requestId]
+        // A crashed or timed-out CLI never reaches `done`, so the claim stays pinned.
         perform(name, args) { (r: ClaudeResetResult) in
-            switch r.result {
-            case "unknown":
-                if let id = r.requestId {
-                    self.pendingClaims[name] = PendingClaim(
-                        grantId: grantId, requestId: id, createdAt: pending?.createdAt ?? Date())
-                }
-            case "blocked" where pending != nil:
-                break  // still ambiguous: keep the claim pinned until it expires
-            default:
+            let settled = settledClaudeResults.contains(r.result)
+            // On a first attempt every answer except "unknown" is definitive (a preflight
+            // block never sent anything). On a retry, a refusal can't prove the earlier
+            // request didn't spend, so only a settled result releases the claim.
+            if settled || (existing == nil && r.result != "unknown") {
                 self.pendingClaims[name] = nil
             }
             self.notice[name] = r.message ?? r.result
-            if r.result != "unknown" && r.result != "blocked" { self.refresh(name) }
+            if settled {
+                // Runs after perform() releases the busy flag.
+                Task { self.refresh(name) }
+            }
         }
     }
 
     // MARK: helpers
 
-    private func perform<T: Decodable>(_ name: String, _ args: [String], done: @escaping (T) -> Void) {
+    private func perform<T: Decodable>(
+        _ name: String,
+        _ args: [String],
+        done: @escaping (T) -> Void
+    ) {
         guard !busy.contains(name) else { return }
         busy.insert(name)
         notice[name] = nil

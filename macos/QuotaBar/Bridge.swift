@@ -61,7 +61,6 @@ struct BarProvider: Decodable, Hashable, Identifiable {
 
 struct BarSnapshot: Decodable {
     let fetchedAt: Double
-    let title: String
     var providers: [BarProvider]
 }
 
@@ -87,12 +86,16 @@ struct OverageResult: Decodable {
 
 enum BridgeError: Error {
     case bunMissing([String])
+    case scriptMissing(String)
+    case timedOut
     case remote(kind: String, message: String)
     case badOutput(String)
 
     var text: String {
         switch self {
         case .bunMissing(let paths): return "Bun not found. Looked in: \(paths.joined(separator: ", "))"
+        case .scriptMissing(let path): return "Quota script not found at \(path). Rebuild QuotaBar from the repo."
+        case .timedOut: return "The quota script timed out after 90 seconds."
         case .remote(_, let message): return message
         case .badOutput(let detail): return "Unexpected output from the quota script: \(detail)"
         }
@@ -118,10 +121,12 @@ enum Bridge {
         guard let bun = bunCandidates.first(where: { FileManager.default.isExecutableFile(atPath: $0) }) else {
             throw BridgeError.bunMissing(bunCandidates)
         }
-        let data = try await Task.detached(priority: .userInitiated) { () -> Data in
+        let script = "\(Config.repoPath)/scripts/quota-bar/cli.ts"
+        guard FileManager.default.fileExists(atPath: script) else { throw BridgeError.scriptMissing(script) }
+        let (data, timedOut) = try await Task.detached(priority: .userInitiated) { () -> (Data, Bool) in
             let process = Process()
             process.executableURL = URL(fileURLWithPath: bun)
-            process.arguments = ["\(Config.repoPath)/scripts/quota-bar/cli.ts"] + args
+            process.arguments = [script] + args
             process.currentDirectoryURL = URL(fileURLWithPath: Config.repoPath)
             var env = ProcessInfo.processInfo.environment
             env["CPA_MANAGEMENT_KEY"] = key  // env, never argv: keeps the key out of `ps`
@@ -137,8 +142,9 @@ enum Bridge {
             let data = out.fileHandleForReading.readDataToEndOfFile()
             process.waitUntilExit()
             killer.cancel()
-            return data
+            return (data, process.terminationReason == .uncaughtSignal)
         }.value
+        if timedOut { throw BridgeError.timedOut }
 
         let decoder = JSONDecoder()
         guard let envelope = try? decoder.decode(Envelope.self, from: data) else {

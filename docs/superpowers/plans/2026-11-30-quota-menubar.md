@@ -6,7 +6,7 @@
 
 **Architecture:** A SwiftUI `MenuBarExtra` (window style) spawns a one-shot Bun CLI (`scripts/quota-bar/cli.ts`) on demand. The CLI reuses the panel's provider `data.ts` modules, prints one JSON object to stdout and exits. Session-only safety state (Claude pending claim, Codex unconfirmed overage) lives in the Swift process's memory and is passed back to the CLI as arguments.
 
-**Tech Stack:** Bun 1.3+ (TS, tsconfig `@/` alias), Swift 6 / SwiftUI / Security.framework, `swiftc` (no Xcode project).
+**Tech Stack:** Bun 1.3+ (TS, tsconfig `@/` alias), Swift 6 toolchain in Swift 5 language mode / SwiftUI / Security.framework, `swiftc` (no Xcode project).
 
 **Spec:** `docs/superpowers/specs/2026-11-30-quota-menubar-design.md`. Visual reference: `.superpowers/brainstorm/35866-1796033289/content/menubar-design-v4.html`.
 
