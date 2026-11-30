@@ -64,6 +64,22 @@ describe('quota bar model', () => {
     expect(snapshot.bar).toEqual([{ type: 'codex', leftPercents: [28] }]);
   });
 
+  test('claude uses the weekly limit, not the Fable one', () => {
+    const a = entry('claude', 'claude-a@b.com.json');
+    const claude = (fableUsed: number, weeklyUsed: number) => ({
+      status: 'success',
+      windows: [
+        { id: 'seven-day-fable', label: 'Fable', usedPercent: fableUsed, resetLabel: '' },
+        { id: 'seven-day', label: '7-day', usedPercent: weeklyUsed, resetLabel: '' },
+      ],
+    });
+    const snapshot = buildSnapshot([a], new Map([[a.file.name, claude(5, 40)]]), 0);
+    const p = snapshot.providers[0];
+    expect(p.total?.leftSum).toBe(60);
+    expect(p.accounts[0].primaryLeft).toBe(60);
+    expect(snapshot.bar).toEqual([{ type: 'claude', leftPercents: [60] }]);
+  });
+
   test('barItems lists each loaded account, in order, per provider with a total', () => {
     const acct = (primaryLeft: number | null) =>
       ({ status: primaryLeft === null ? 'error' : 'success', primaryLeft }) as BarAccount;

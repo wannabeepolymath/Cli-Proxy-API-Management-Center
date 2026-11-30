@@ -310,22 +310,25 @@ export function buildSnapshot(
     const group = entries.filter((e) => e.type === type);
     if (group.length === 0) continue;
     const summary = summaries.find((s) => s.type === type);
+    // Claude: the plain weekly limit, not the Fable one the dashboard leads with.
+    const weekly = summary?.secondary ?? summary?.primary;
     const accounts = group.map((e) => toAccount(e, states.get(e.file.name), t));
     // The list bar shows the same window as the provider total when there is one.
-    summary?.primary.segments.forEach((left, i) => {
+    weekly?.segments.forEach((left, i) => {
       if (left !== null) accounts[i].primaryLeft = Math.round(left);
     });
     providers.push({
       type,
       label: PROVIDER_LABELS[type],
-      total: summary
-        ? {
-            leftSum: Math.round(summary.primary.sumRemainingPercent),
-            of: summary.primary.totalPercent,
-            loaded: summary.primary.loadedCount,
-            count: summary.credentialCount,
-          }
-        : null,
+      total:
+        summary && weekly
+          ? {
+              leftSum: Math.round(weekly.sumRemainingPercent),
+              of: weekly.totalPercent,
+              loaded: weekly.loadedCount,
+              count: summary.credentialCount,
+            }
+          : null,
       accounts,
     });
   }
