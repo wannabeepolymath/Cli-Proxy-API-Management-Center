@@ -272,7 +272,16 @@ final class Store: ObservableObject {
         for p in current.providers.indices {
             if let a = current.providers[p].accounts.firstIndex(where: { $0.name == account.name }) {
                 current.providers[p].accounts[a] = account
+                // Same sums as the CLI's snapshot, so the header and menu bar match the rows.
+                let lefts = current.providers[p].accounts.compactMap(\.primaryLeft)
+                current.providers[p].total?.leftSum = lefts.reduce(0, +)
+                current.providers[p].total?.loaded = lefts.count
             }
+        }
+        // Same as the CLI's barItems().
+        current.bar = current.providers.compactMap { p in
+            let lefts = p.accounts.filter(\.ok).compactMap(\.primaryLeft)
+            return p.total == nil || lefts.isEmpty ? nil : BarItem(type: p.type, leftPercents: lefts)
         }
         snapshot = current
     }

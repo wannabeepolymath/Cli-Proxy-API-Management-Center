@@ -45,9 +45,9 @@ struct BarAccount: Decodable, Hashable, Identifiable {
 }
 
 struct BarTotal: Decodable, Hashable {
-    let leftSum: Double
+    var leftSum: Double
     let of: Double
-    let loaded: Int
+    var loaded: Int
     let count: Int
 }
 
@@ -55,7 +55,7 @@ struct BarProvider: Decodable, Hashable, Identifiable {
     var id: String { type }
     let type: String
     let label: String
-    let total: BarTotal?
+    var total: BarTotal?
     var accounts: [BarAccount]
 }
 

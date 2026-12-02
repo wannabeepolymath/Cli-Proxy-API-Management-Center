@@ -282,13 +282,19 @@ export function toAccount(
   const mapped: Mapped = ok
     ? MAPPERS[entry.type](state as never, t)
     : { plan: null, windows: [], facts: [] };
+  // Providers with a weekly total show that window on every row, so a single-account
+  // refresh matches the snapshot and the header; the rest show their first window.
+  const weekly = buildProviderSummaries([entry], () => state)[0]?.primary;
+  const left = weekly
+    ? (weekly.segments[0] ?? null)
+    : (mapped.windows.find((w) => w.leftPercent !== null)?.leftPercent ?? null);
   return {
     name: entry.file.name,
     displayName: maskAccountName(entry.file.name),
     status: ok ? 'success' : 'error',
     error: ok ? null : maskEmailsInText(s.error || 'Quota not loaded'),
     errorStatus: !ok && typeof s.errorStatus === 'number' ? s.errorStatus : null,
-    primaryLeft: round(mapped.windows.find((w) => w.leftPercent !== null)?.leftPercent ?? null),
+    primaryLeft: round(left),
     claudeReset: null,
     codexResetsAvailable: null,
     codexOverage: entry.type === 'codex' && codexCreditOverageKey(entry.file) !== null,
@@ -312,19 +318,15 @@ export function buildSnapshot(
     const summary = summaries.find((s) => s.type === type);
     const weekly = summary?.primary;
     const accounts = group.map((e) => toAccount(e, states.get(e.file.name), t));
-    // The list bar shows the same window as the provider total when there is one.
-    weekly?.segments.forEach((left, i) => {
-      if (left !== null) accounts[i].primaryLeft = Math.round(left);
-    });
     providers.push({
       type,
       label: PROVIDER_LABELS[type],
       total:
         summary && weekly
           ? {
-              leftSum: Math.round(weekly.sumRemainingPercent),
+              // Sum of the rows as shown, so the app can redo it after one account refreshes.
+              ...sumRows(accounts),
               of: weekly.totalPercent,
-              loaded: weekly.loadedCount,
               count: summary.credentialCount,
             }
           : null,
@@ -334,6 +336,11 @@ export function buildSnapshot(
   const snapshot: BarSnapshot = { ok: true, fetchedAt: now, bar: [], providers };
   snapshot.bar = barItems(snapshot);
   return snapshot;
+}
+
+function sumRows(accounts: BarAccount[]) {
+  const lefts = accounts.flatMap((a) => (a.primaryLeft === null ? [] : [a.primaryLeft]));
+  return { leftSum: lefts.reduce((sum, n) => sum + n, 0), loaded: lefts.length };
 }
 
 /** Each loaded account's % left, per provider that has a weekly total (the app draws its logo). */

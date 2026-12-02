@@ -80,6 +80,20 @@ describe('quota bar model', () => {
     expect(snapshot.bar).toEqual([{ type: 'claude', leftPercents: [60] }]);
   });
 
+  test('one refreshed codex account shows the weekly window, like the snapshot', () => {
+    const a = entry('codex', 'codex-a@b.com.json');
+    const state = {
+      status: 'success',
+      windows: [
+        { id: 'five-hour', label: '5-hour', usedPercent: 13, resetLabel: '' },
+        { id: 'weekly', label: 'Weekly', usedPercent: 8, resetLabel: '' },
+      ],
+    };
+    expect(toAccount(a, state).primaryLeft).toBe(92);
+    const total = buildSnapshot([a], new Map([[a.file.name, state]]), 0).providers[0].total;
+    expect(total).toMatchObject({ leftSum: 92, loaded: 1 });
+  });
+
   test('barItems lists each loaded account, in order, per provider with a total', () => {
     const acct = (primaryLeft: number | null) =>
       ({ status: primaryLeft === null ? 'error' : 'success', primaryLeft }) as BarAccount;
