@@ -39,6 +39,8 @@ export interface BarClaudeGrant {
   label: string;
   endsAt: string | null;
   usable: boolean;
+  left: number;
+  total: number;
 }
 export interface BarAccount {
   name: string;

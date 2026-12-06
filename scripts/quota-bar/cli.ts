@@ -96,6 +96,8 @@ export async function claudeResetFor(
         label: grant.label,
         endsAt: grant.endsAt,
         usable: canChooseResetGrant(status, undefined, grant.id, now),
+        left: grant.resetsLeft,
+        total: grant.resetsTotal,
       })),
     };
   } catch {

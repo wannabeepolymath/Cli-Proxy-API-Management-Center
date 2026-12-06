@@ -52,7 +52,7 @@ struct Meter: View {
 struct Chip: View {
     let text: String
     var body: some View {
-        Text(text).font(.system(size: 11))
+        Text(text).font(.system(size: 11)).fixedSize()
             .padding(.horizontal, 7).padding(.vertical, 1)
             .background(Capsule().fill(Color.primary.opacity(0.07)))
     }
@@ -318,13 +318,15 @@ struct AccountView: View {
                         ForEach(account.facts, id: \.self) { fact in
                             FactRow(label: fact.label, value: fact.value)
                         }
-                        if let reset = account.claudeReset, !reset.grants.isEmpty {
+                        // Spent grants (0 left) are hidden, matching the dashboard.
+                        let banked = account.claudeReset?.grants.filter { $0.left > 0 } ?? []
+                        if !banked.isEmpty {
                             Divider()
                             VStack(alignment: .leading, spacing: 3) {
                                 Text("Banked reset expiry").font(.system(size: 12)).foregroundStyle(.secondary)
-                                ForEach(reset.grants) { grant in
+                                ForEach(banked) { grant in
                                     HStack {
-                                        Text(grant.label)
+                                        Text("\(grant.label) · \(grant.left) / \(grant.total) left")
                                         Spacer()
                                         Text(grant.endsAt.map(formatDate) ?? "Expiry unknown")
                                     }

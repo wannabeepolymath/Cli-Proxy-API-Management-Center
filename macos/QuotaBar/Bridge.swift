@@ -18,6 +18,8 @@ struct BarClaudeGrant: Decodable, Hashable, Identifiable {
     let label: String
     let endsAt: String?
     let usable: Bool
+    let left: Int
+    let total: Int
 }
 
 struct BarClaudeReset: Decodable, Hashable {
