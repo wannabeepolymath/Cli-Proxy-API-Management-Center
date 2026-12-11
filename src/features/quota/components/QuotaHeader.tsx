@@ -11,7 +11,7 @@ export type QuotaHeaderProps = {
   disableControls: boolean;
   showEmails: boolean;
   onToggleShowEmails: () => void;
-  onRefreshAll: () => void;
+  onRefreshPage: () => void;
 };
 
 /**
@@ -30,7 +30,7 @@ export function QuotaHeader(props: QuotaHeaderProps) {
     disableControls,
     showEmails,
     onToggleShowEmails,
-    onRefreshAll,
+    onRefreshPage,
   } = props;
   const { t } = useTranslation();
   // 批量结果陆续落地时，「已加载」是页面上唯一滚动的数字
@@ -76,11 +76,11 @@ export function QuotaHeader(props: QuotaHeaderProps) {
         <button
           type="button"
           className={styles.primaryAction}
-          onClick={onRefreshAll}
+          onClick={onRefreshPage}
           disabled={disableControls || refreshing}
         >
           <IconRefreshCw size={14} className={refreshing ? styles.spinning : undefined} />
-          {t('quota_management.refresh_all_credentials')}
+          {t('quota_management.refresh_page_quotas')}
         </button>
       </div>
     </header>
